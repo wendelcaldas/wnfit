@@ -49,23 +49,36 @@
         >
             <RouterLink
                 to="/aluno/inicio"
+                aria-label="Início"
+                title="Início"
                 :class="{ selected: route.path === '/aluno/inicio' }"
-                ><House :size="22" />Início</RouterLink
+                ><House :size="22" aria-hidden="true" /><span class="hidden md:inline">Início</span></RouterLink
             >
             <RouterLink
                 to="/aluno/treinos"
+                aria-label="Treinos"
+                title="Treinos"
                 :class="{
                     selected:
                         route.path.startsWith('/aluno/treino') ||
                         route.path.includes('/sessao'),
                 }"
-                ><Dumbbell :size="22" />Treinos</RouterLink
+                ><Dumbbell :size="22" aria-hidden="true" /><span class="hidden md:inline">Treinos</span></RouterLink
             >
             <RouterLink
                 v-if="auth.student?.canAccessSchedule"
                 to="/aluno/agenda"
+                aria-label="Agenda"
+                title="Agenda"
                 :class="{ selected: route.path === '/aluno/agenda' }"
-                ><CalendarCheck :size="22" />Agenda</RouterLink
+                ><CalendarCheck :size="22" aria-hidden="true" /><span class="hidden md:inline">Agenda</span></RouterLink
+            >
+            <RouterLink
+                to="/aluno/perfil"
+                aria-label="Perfil"
+                title="Perfil"
+                :class="{ selected: route.path === '/aluno/perfil' }"
+                ><UserRound :size="22" aria-hidden="true" /><span class="hidden md:inline">Perfil</span></RouterLink
             >
         </nav>
     </div>
@@ -73,7 +86,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import { House, Dumbbell, CalendarCheck } from "lucide-vue-next";
+import { House, Dumbbell, CalendarCheck, UserRound } from "lucide-vue-next";
 import { useStudentAuthStore } from "../stores/studentAuth";
 defineProps({ hideNav: Boolean });
 const auth = useStudentAuthStore();

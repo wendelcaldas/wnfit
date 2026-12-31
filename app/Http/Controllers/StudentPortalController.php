@@ -14,6 +14,24 @@ use Illuminate\Support\Facades\DB;
 
 class StudentPortalController extends Controller
 {
+    public function profile()
+    {
+        $account = Auth::guard('student')->user();
+        $student = $account->aluno;
+
+        return response()->json(['profile' => [
+            'name' => $student->nome,
+            'username' => $account->username,
+            'email' => $student->email,
+            'phone' => $student->telefone,
+            'birthDate' => $student->data_nascimento?->format('Y-m-d'),
+            'organization' => $student->organizacao->nome_fantasia,
+            'trainer' => $student->treinador,
+            'goal' => $student->objetivo,
+            'modality' => Aluno::MODALIDADES[$student->modalidade] ?? null,
+        ]]);
+    }
+
     public function home(WorkoutPublishingService $service)
     {
         $studentId = Auth::guard('student')->user()->aluno_id;

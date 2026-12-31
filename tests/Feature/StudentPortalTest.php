@@ -53,6 +53,24 @@ class StudentPortalTest extends TestCase
         return $credentials;
     }
 
+    public function test_student_profile_requires_login_and_returns_only_the_authenticated_students_information(): void
+    {
+        $this->getJson('/api/student/profile')->assertUnauthorized();
+        [, , $student] = $this->setupStudent();
+        $student->update(['email' => 'aluno@example.test', 'data_nascimento' => '2000-05-10']);
+        [, , $other] = $this->setupStudent('other-profile');
+        $other->update(['email' => 'outro@example.test']);
+        $this->loginStudent($student);
+
+        $this->getJson('/api/student/profile?aluno_id='.$other->id)
+            ->assertOk()
+            ->assertJsonPath('profile.email', 'aluno@example.test')
+            ->assertJsonPath('profile.birthDate', '2000-05-10')
+            ->assertJsonPath('profile.organization', 'Studio de teste')
+            ->assertJsonMissing(['email' => 'outro@example.test'])
+            ->assertJsonMissingPath('profile.password');
+    }
+
     public function test_student_schedule_lists_open_spots_and_own_confirmed_appointments_only(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 7)->setTime(8, 0));
