@@ -6,6 +6,7 @@
                     <AppLogo compact />
                 </RouterLink>
             </slot>
+            <div class="student-header-actions"><StudentNotificationBell /><slot name="header-actions" /></div>
         </header>
         <main class="student-content"><slot /></main>
         <nav
@@ -51,6 +52,7 @@
 </template>
 <script setup>
 import AppLogo from "./AppLogo.vue";
+import StudentNotificationBell from "./StudentNotificationBell.vue";
 import { RouterLink, useRoute } from "vue-router";
 import { House, Dumbbell, CalendarCheck, UserRound } from "lucide-vue-next";
 import { useStudentAuthStore } from "../stores/studentAuth";
@@ -65,6 +67,7 @@ const route = useRoute();
     padding-bottom: 10px;
     gap: 16px;
 }
+.student-header-actions { display: flex; flex-shrink: 0; align-items: center; gap: 8px; margin-left: auto; }
 .student-header-brand {
     display: inline-flex;
     min-height: 44px;
