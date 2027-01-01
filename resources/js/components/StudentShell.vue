@@ -33,14 +33,6 @@
                 ><Dumbbell :size="22" aria-hidden="true" /><span class="hidden md:inline">Treinos</span></RouterLink
             >
             <RouterLink
-                v-if="auth.student?.canAccessSchedule"
-                to="/aluno/agenda"
-                aria-label="Agenda"
-                title="Agenda"
-                :class="{ selected: route.path === '/aluno/agenda' }"
-                ><CalendarCheck :size="22" aria-hidden="true" /><span class="hidden md:inline">Agenda</span></RouterLink
-            >
-            <RouterLink
                 to="/aluno/perfil"
                 aria-label="Perfil"
                 title="Perfil"
@@ -54,10 +46,8 @@
 import AppLogo from "./AppLogo.vue";
 import StudentNotificationBell from "./StudentNotificationBell.vue";
 import { RouterLink, useRoute } from "vue-router";
-import { House, Dumbbell, CalendarCheck, UserRound } from "lucide-vue-next";
-import { useStudentAuthStore } from "../stores/studentAuth";
+import { House, Dumbbell, UserRound } from "lucide-vue-next";
 defineProps({ hideNav: Boolean });
-const auth = useStudentAuthStore();
 const route = useRoute();
 </script>
 
