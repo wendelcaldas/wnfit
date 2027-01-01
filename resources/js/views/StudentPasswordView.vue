@@ -60,6 +60,7 @@
                     {{ busy ? "Salvando…" : "Salvar nova senha" }}
                 </button>
             </form>
+            <button v-if="auth.student?.mustChangePassword" type="button" class="mt-5 w-full text-center text-sm text-[var(--wn-muted)] underline" :disabled="busy" @click="logout">Sair da conta</button>
         </section>
     </StudentShell>
 </template>
@@ -72,7 +73,7 @@ import { useStudentAuthStore } from "../stores/studentAuth";
 const auth = useStudentAuthStore();
 const router = useRouter();
 const route = useRoute();
-const destination = () => { const v = route.query.redirect; return typeof v === 'string' && /^\/(evento\/|aluno\/(?:agenda|evento|inicio|treinos|sessao)(?:\/|$))/.test(v) && !v.startsWith('//') ? v : '/aluno/inicio'; };
+const destination = () => { const v = route.query.redirect; return typeof v === 'string' && /^\/(evento\/|aluno\/(?:agenda|evento|inicio|treinos|sessao|perfil)(?:\/|$))/.test(v) && !v.startsWith('//') ? v : '/aluno/inicio'; };
 const busy = ref(false);
 const error = ref("");
 const form = reactive({
@@ -80,6 +81,13 @@ const form = reactive({
     password: "",
     password_confirmation: "",
 });
+async function logout() {
+    busy.value = true;
+    error.value = '';
+    try { await auth.logout(); await router.replace('/aluno/entrar'); }
+    catch { error.value = 'Não foi possível sair. Tente novamente.'; }
+    finally { busy.value = false; }
+}
 async function submit() {
     busy.value = true;
     error.value = "";

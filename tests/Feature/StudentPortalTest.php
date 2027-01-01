@@ -53,6 +53,140 @@ class StudentPortalTest extends TestCase
         return $credentials;
     }
 
+    public function test_home_week_days_count_only_own_completed_sessions_in_the_current_week(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-11 12:00:00'));
+        [$owner, $organization, $student] = $this->setupStudent();
+        $plan = app(WorkoutPublishingService::class)->publish($student, $this->workout($owner, $organization), $owner->id);
+        [, , $other] = $this->setupStudent('other-week');
+        foreach ([
+            [$student->id, 'completed', '2026-11-08 23:59:59'],
+            [$student->id, 'completed', '2026-11-09 08:00:00'],
+            [$student->id, 'completed', '2026-11-09 18:00:00'],
+            [$student->id, 'completed', '2026-11-11 10:00:00'],
+            [$student->id, 'completed', '2026-11-16 00:00:00'],
+            [$student->id, 'abandoned', '2026-11-10 10:00:00'],
+            [$other->id, 'completed', '2026-11-10 10:00:00'],
+        ] as [$studentId, $status, $finished]) {
+            StudentWorkoutSession::create(['aluno_id' => $studentId, 'student_workout_plan_id' => $plan->id,
+                'day_index' => 0, 'snapshot' => $plan->snapshot['days'][0], 'progress' => [],
+                'status' => $status, 'started_at' => $finished, 'finished_at' => $finished]);
+        }
+        $this->loginStudent($student);
+        $this->getJson('/api/student/home')->assertOk()->assertJsonPath('weekCompleted', 3)
+            ->assertJsonCount(7, 'weekDays')->assertJsonPath('weekDays.0.date', '2026-11-09')
+            ->assertJsonPath('weekDays.0.completed', 2)->assertJsonPath('weekDays.1.completed', 0)
+            ->assertJsonCount(2, 'weekDays.0.sessions')->assertJsonCount(0, 'weekDays.1.sessions')
+            ->assertJsonPath('weekDays.0.sessions.0.name', 'Treino A')
+            ->assertJsonPath('weekDays.2.completed', 1)->assertJsonPath('weekDays.2.isToday', true)
+            ->assertJsonPath('weekDays.3.isFuture', true)->assertJsonPath('weekDays.6.date', '2026-11-15');
+    }
+
+    public function test_achievements_count_only_own_completed_workouts_in_2027_up_to_today(): void
+    {
+        $this->travelTo(Carbon::parse('2027-01-04 12:00:00'));
+        [$owner, $organization, $student] = $this->setupStudent();
+        $plan = app(WorkoutPublishingService::class)->publish($student, $this->workout($owner, $organization), $owner->id);
+        [, , $other] = $this->setupStudent('other-achievements');
+        foreach ([
+            [$student->id, 'completed', '2026-12-31 12:00:00'],
+            [$student->id, 'completed', '2027-01-01 12:00:00'],
+            [$student->id, 'completed', '2027-01-03 12:00:00'],
+            [$student->id, 'abandoned', '2027-01-02 12:00:00'],
+            [$student->id, 'completed', '2027-01-05 12:00:00'],
+            [$other->id, 'completed', '2027-01-02 12:00:00'],
+        ] as [$studentId, $status, $finished]) {
+            StudentWorkoutSession::create(['aluno_id' => $studentId, 'student_workout_plan_id' => $plan->id,
+                'day_index' => 0, 'snapshot' => $plan->snapshot['days'][0], 'progress' => [],
+                'status' => $status, 'started_at' => $finished, 'finished_at' => $finished]);
+        }
+        $this->loginStudent($student);
+        $this->getJson('/api/student/profile')->assertOk()->assertJsonPath('achievementProgress.year', 2027)
+            ->assertJsonPath('achievementProgress.completedWorkouts', 2);
+    }
+
+    public function test_student_can_upload_and_replace_only_their_own_private_profile_photo(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $this->getJson('/api/student/photo')->assertUnauthorized();
+        $this->postJson('/api/student/photo')->assertUnauthorized();
+        [, , $student] = $this->setupStudent();
+        [, , $other] = $this->setupStudent('other-photo');
+        $this->loginStudent($student);
+        $this->postJson('/api/student/photo', ['photo' => \Illuminate\Http\UploadedFile::fake()->create('bad.txt', 1, 'text/plain')])->assertUnprocessable();
+        $this->postJson('/api/student/photo', ['aluno_id' => $other->id, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('avatar.jpg')])
+            ->assertOk()->assertJsonStructure(['photoUrl']);
+        $first = $student->fresh()->foto_path;
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($first);
+        $this->assertNull($other->fresh()->foto_path);
+        $this->getJson('/api/student/profile')->assertJsonPath('profile.photoUrl', '/api/student/photo?v='.sha1($first));
+        $this->get('/api/student/photo?aluno_id='.$other->id)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->postJson('/api/student/photo', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('second.png')])->assertOk();
+        \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($first);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($student->fresh()->foto_path);
+        $this->loginStudent($other);
+        $this->getJson('/api/student/photo?aluno_id='.$student->id)->assertNotFound();
+    }
+
+    public function test_profile_uses_latest_recorded_physical_measures_without_mixing_students(): void
+    {
+        [, $organization, $student] = $this->setupStudent();
+        $student->update(['peso' => 70, 'altura' => 175]);
+        [, $otherOrganization, $other] = $this->setupStudent('other-measures');
+        $this->loginStudent($student);
+        $this->getJson('/api/student/profile')->assertOk()->assertJsonPath('profile.measurements.weight.value', 70)
+            ->assertJsonPath('profile.measurements.height.value', 175)->assertJsonPath('profile.measurements.body_fat.value', null);
+        \App\Models\StudentPhysicalAssessment::create(['organizacao_id' => $organization->id, 'aluno_id' => $student->id,
+            'assessed_on' => today()->subDays(2), 'weight' => 72, 'body_fat' => 18.5]);
+        \App\Models\StudentPhysicalAssessment::create(['organizacao_id' => $organization->id, 'aluno_id' => $student->id,
+            'assessed_on' => today()->subDay(), 'weight' => 71]);
+        \App\Models\StudentPhysicalAssessment::create(['organizacao_id' => $otherOrganization->id, 'aluno_id' => $other->id,
+            'assessed_on' => today(), 'weight' => 90, 'body_fat' => 25]);
+        $this->getJson('/api/student/profile?aluno_id='.$other->id)->assertOk()
+            ->assertJsonPath('profile.measurements.weight.value', 71)
+            ->assertJsonPath('profile.measurements.weight.date', today()->subDay()->toDateString())
+            ->assertJsonPath('profile.measurements.height.value', 175)
+            ->assertJsonPath('profile.measurements.height.date', null)
+            ->assertJsonPath('profile.measurements.body_fat.value', 18.5)
+            ->assertJsonPath('profile.measurements.body_fat.date', today()->subDays(2)->toDateString());
+    }
+
+    public function test_suggested_workout_advances_through_current_plan_and_prioritizes_an_open_session(): void
+    {
+        [$owner, $organization, $student] = $this->setupStudent();
+        $workout = $this->workout($owner, $organization);
+        foreach (['Treino B', 'Treino C'] as $index => $name) {
+            $day = $workout->dias()->create(['nome' => $name, 'ordem' => $index + 1]);
+            $day->exercicios()->create(['nome' => 'Exercício de teste', 'series' => 3, 'repeticoes' => '10']);
+        }
+        $service = app(WorkoutPublishingService::class);
+        $plan = $service->publish($student, $workout, $owner->id);
+        $this->loginStudent($student);
+        $this->getJson('/api/student/home')->assertOk()->assertJsonPath('nextDayIndex', 0);
+        $create = fn ($index, $status, $finished) => StudentWorkoutSession::create([
+            'aluno_id' => $student->id, 'student_workout_plan_id' => $plan->id, 'day_index' => $index,
+            'snapshot' => $plan->snapshot['days'][$index], 'progress' => [], 'status' => $status,
+            'started_at' => now()->subDays(3), 'finished_at' => $finished,
+        ]);
+        $create(0, 'completed', now()->subDays(2));
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 1);
+        $create(1, 'abandoned', now()->subDay());
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 1);
+        $create(1, 'completed', now()->subDay());
+        // A later insertion of an older session must not replace the latest completion.
+        $create(0, 'completed', now()->subDays(2));
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 2);
+        $open = $create(1, 'in_progress', null);
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 1)->assertJsonPath('activeSession.id', $open->id);
+        $open->update(['status' => 'abandoned', 'finished_at' => now()]);
+        $create(2, 'completed', now());
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 0);
+        $create(1, 'completed', now());
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 2);
+        $new = $service->renew($student, $plan, $owner->id);
+        $this->getJson('/api/student/home')->assertJsonPath('nextDayIndex', 0)->assertJsonPath('plan.assignmentId', $new->id);
+    }
+
     public function test_student_profile_requires_login_and_returns_only_the_authenticated_students_information(): void
     {
         $this->getJson('/api/student/profile')->assertUnauthorized();

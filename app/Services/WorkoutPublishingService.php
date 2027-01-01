@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Aluno;
 use App\Models\StudentWorkoutPlan;
+use App\Models\StudentWorkoutSession;
 use App\Models\Treino;
 use App\Services\Messaging\AutomaticMessagingService;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +87,17 @@ class WorkoutPublishingService
 
             return $plan;
         });
+    }
+
+    public function nextDayIndex(StudentWorkoutPlan $plan): ?int
+    {
+        $indexes = collect($plan->snapshot['days'] ?? [])->filter(fn ($day) => count($day['exercises'] ?? []) > 0)->keys()->values();
+        if ($indexes->isEmpty()) return null;
+        $last = StudentWorkoutSession::where('aluno_id', $plan->aluno_id)->where('student_workout_plan_id', $plan->id)
+            ->where('status', 'completed')->whereNotNull('finished_at')->where('finished_at', '<=', now())
+            ->orderByDesc('finished_at')->orderByDesc('id')->first(['day_index']);
+        $position = $last ? $indexes->search((int) $last->day_index, true) : false;
+        return $position === false ? $indexes->first() : $indexes[($position + 1) % $indexes->count()];
     }
 
     public function current(int $studentId): ?StudentWorkoutPlan
