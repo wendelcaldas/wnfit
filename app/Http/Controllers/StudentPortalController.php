@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Aluno;
 use App\Models\StudentWorkoutPlan;
+use App\Models\StudentPhysicalAssessment;
 use App\Models\StudentWorkoutSession;
 use App\Services\WorkoutNotificationService;
 use App\Services\WorkoutPublishingService;
@@ -11,25 +12,119 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class StudentPortalController extends Controller
 {
+    public function profile()
+    {
+        $account = Auth::guard('student')->user();
+        $student = $account->aluno()->firstOrFail();
+        $assessments = StudentPhysicalAssessment::where('aluno_id', $student->id)->where('organizacao_id', $student->organizacao_id)
+            ->where('assessed_on', '<=', today())->orderByDesc('assessed_on')->orderByDesc('id')
+            ->get(['weight', 'height', 'body_fat', 'assessed_on']);
+        $measurements = collect(['weight' => $student->peso, 'height' => $student->altura, 'body_fat' => null])
+            ->map(function ($fallback, $key) use ($assessments) {
+                $assessment = $assessments->first(fn ($item) => $item->$key !== null);
+                $value = $assessment?->$key ?? $fallback;
+                return ['value' => $value === null ? null : (float) $value, 'date' => $assessment?->assessed_on->toDateString()];
+            });
+
+        return response()->json(['profile' => [
+            'name' => $student->nome,
+            'username' => $account->username,
+            'email' => $student->email,
+            'phone' => $student->telefone,
+            'birthDate' => $student->data_nascimento?->format('Y-m-d'),
+            'organization' => $student->organizacao->nome_fantasia,
+            'trainer' => $student->treinador,
+            'goal' => $student->objetivo,
+            'modality' => Aluno::MODALIDADES[$student->modalidade] ?? null,
+            'measurements' => $measurements,
+            'photoUrl' => $student->foto_path ? '/api/student/photo?v='.sha1($student->foto_path) : null,
+        ], 'achievementProgress' => $this->achievementProgress($student->id)]);
+    }
+
     public function home(WorkoutPublishingService $service)
     {
         $studentId = Auth::guard('student')->user()->aluno_id;
         $latest = $service->latest($studentId);
         $planAccess = $service->access($latest);
         $plan = $planAccess['status'] === 'available' ? $latest : null;
+        $activeSession = $plan ? StudentWorkoutSession::where('aluno_id', $studentId)
+            ->where('student_workout_plan_id', $plan->id)->where('status', 'in_progress')->latest('id')->first() : null;
         $sessions = StudentWorkoutSession::where('aluno_id', $studentId)->latest('id')->limit(30)->get();
+        $weekStart = today()->startOfWeek(\Carbon\Carbon::MONDAY);
+        $weekSessions = StudentWorkoutSession::where('aluno_id', $studentId)->where('status', 'completed')
+            ->where('finished_at', '>=', $weekStart)->where('finished_at', '<', $weekStart->copy()->addWeek())->get(['id', 'finished_at', 'started_at', 'snapshot', 'progress']);
+        $completedByDate = $weekSessions->groupBy(fn ($session) => $session->finished_at->toDateString());
+        $weekDays = collect(range(0, 6))->map(function ($offset) use ($weekStart, $completedByDate) {
+            $day = $weekStart->copy()->addDays($offset);
+
+            return ['date' => $day->toDateString(), 'label' => ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'][$offset],
+                'day' => $day->day, 'isToday' => $day->isToday(), 'isFuture' => $day->gt(today()),
+                'completed' => $completedByDate->get($day->toDateString(), collect())->count(),
+                'sessions' => $completedByDate->get($day->toDateString(), collect())->map(fn ($session) => [
+                    'id' => $session->id, 'name' => $session->snapshot['name'] ?? 'Treino concluído',
+                    'focus' => $session->snapshot['focus'] ?? null,
+                    'exercisesCount' => count($session->snapshot['exercises'] ?? []),
+                    'completedSets' => collect($session->progress ?? [])->where('done', true)->count(),
+                    'durationMinutes' => $session->started_at ? (int) $session->started_at->diffInMinutes($session->finished_at) : null,
+                ])->values()];
+        });
 
         return response()->json([
             'plan' => $plan ? $service->payload($plan) : null,
             'planAccess' => $planAccess,
-            'activeSession' => $plan ? StudentWorkoutSession::where('aluno_id', $studentId)
-                ->where('student_workout_plan_id', $plan->id)->where('status', 'in_progress')->latest('id')->first() : null,
+            'activeSession' => $activeSession,
+            'nextDayIndex' => $activeSession ? (int) $activeSession->day_index : ($plan ? $service->nextDayIndex($plan) : null),
             'history' => $sessions->where('status', 'completed')->values(),
-            'weekCompleted' => StudentWorkoutSession::where('aluno_id', $studentId)->where('status', 'completed')->where('finished_at', '>=', now()->startOfWeek())->count(),
+            'weekCompleted' => $weekSessions->count(),
+            'weekDays' => $weekDays,
         ]);
+    }
+
+    private function achievementProgress(int $studentId): array
+    {
+        $achievementPreview = app()->environment('local') && config('database.default') === 'sqlite'
+            ? \Illuminate\Support\Facades\Cache::store('file')->get('student-achievements-preview:'.$studentId)
+            : null;
+
+        return [
+                'year' => 2027,
+                'simulation' => $achievementPreview !== null,
+                'completedWorkouts' => $achievementPreview ?? StudentWorkoutSession::where('aluno_id', $studentId)->where('status', 'completed')
+                    ->where('finished_at', '>=', '2027-01-01 00:00:00')->where('finished_at', '<', '2028-01-01 00:00:00')
+                    ->where('finished_at', '<=', now())->count(),
+            ];
+    }
+
+    public function uploadPhoto(Request $request)
+    {
+        $student = Auth::guard('student')->user()->aluno()->firstOrFail();
+        $request->validate(['photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=6000,max_height=6000']]);
+        $path = $request->file('photo')->store('student-photos/'.$student->organizacao_id, 'local');
+        abort_unless($path, 500, 'Não foi possível salvar a foto.');
+        try {
+            $previous = DB::transaction(function () use ($student, $path) {
+                $locked = Aluno::whereKey($student->id)->lockForUpdate()->firstOrFail();
+                $previous = $locked->foto_path;
+                $locked->update(['foto_path' => $path]);
+                return $previous;
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('local')->delete($path);
+            throw $exception;
+        }
+        if ($previous && $previous !== $path) Storage::disk('local')->delete($previous);
+        return response()->json(['photoUrl' => '/api/student/photo?v='.sha1($path)])->header('Cache-Control', 'no-store');
+    }
+
+    public function photo()
+    {
+        $student = Auth::guard('student')->user()->aluno()->firstOrFail();
+        abort_unless($student->foto_path && Storage::disk('local')->exists($student->foto_path), 404);
+        return Storage::disk('local')->response($student->foto_path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function start(Request $request, WorkoutPublishingService $service)

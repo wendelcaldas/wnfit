@@ -62,6 +62,9 @@ Route::prefix('api')->group(function () {
             Route::post('/events/{event}/checkin', [StudentEventController::class, 'checkin']);
             Route::post('/events/{event}/register', [PublicEventController::class, 'studentRegister']);
             Route::get('/home', [StudentPortalController::class, 'home']);
+            Route::get('/profile', [StudentPortalController::class, 'profile']);
+            Route::get('/photo', [StudentPortalController::class, 'photo']);
+            Route::post('/photo', [StudentPortalController::class, 'uploadPhoto'])->middleware('throttle:10,1');
             Route::post('/sessions', [StudentPortalController::class, 'start']);
             Route::get('/sessions/{session}', [StudentPortalController::class, 'show']);
             Route::patch('/sessions/{session}', [StudentPortalController::class, 'update']);

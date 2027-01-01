@@ -63,6 +63,26 @@
                     <p class="mt-1 text-sm text-[var(--wn-muted)]">
                         Siga a ordem e respeite os intervalos.
                     </p>
+                    <button
+                        class="btn-primary mt-4 w-full justify-center"
+                        :disabled="busy || !day.exercises.length"
+                        @click="start"
+                    >
+                        {{
+                            busy
+                                ? "Preparando…"
+                                : data.activeSession
+                                  ? "Continuar treino em andamento"
+                                  : `Iniciar ${day.name}`
+                        }}<ArrowRight :size="18" />
+                    </button>
+                    <p
+                        v-if="actionError"
+                        role="alert"
+                        class="student-error mt-3"
+                    >
+                        {{ actionError }}
+                    </p>
                     <div class="mt-5 space-y-3">
                         <article
                             v-for="(exercise, index) in day.exercises"
@@ -103,26 +123,6 @@
                             <WorkoutExerciseInfo :exercise="exercise" />
                         </article>
                     </div>
-                    <button
-                        class="btn-primary mt-6 w-full justify-center"
-                        :disabled="busy || !day.exercises.length"
-                        @click="start"
-                    >
-                        {{
-                            busy
-                                ? "Preparando…"
-                                : data.activeSession
-                                  ? "Continuar treino em andamento"
-                                  : `Iniciar ${day.name}`
-                        }}<ArrowRight :size="18" />
-                    </button>
-                    <p
-                        v-if="actionError"
-                        role="alert"
-                        class="student-error mt-3"
-                    >
-                        {{ actionError }}
-                    </p>
                 </div>
             </section>
             <WorkoutAvailabilityNotice v-else :access="data.planAccess" class="mt-6" />
@@ -181,7 +181,11 @@ async function load() {
     loading.value = true;
     error.value = "";
     try {
+        const previousAssignment = data.value.plan?.assignmentId;
         data.value = (await window.axios.get("/api/student/home")).data;
+        if (previousAssignment !== data.value.plan?.assignmentId || !data.value.plan) {
+            activeDay.value = data.value.activeSession?.day_index ?? data.value.nextDayIndex ?? 0;
+        }
     } catch {
         error.value = "Não conseguimos carregar sua ficha.";
     } finally {
