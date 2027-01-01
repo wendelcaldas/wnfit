@@ -78,8 +78,8 @@ onMounted(load);
 <style scoped>
 .student-profile-card { padding: 22px; border: 1px solid var(--wn-line); border-radius: 20px; background: linear-gradient(135deg, #fff 55%, #edf5e5); color: var(--wn-ink); box-shadow: 0 4px 20px rgb(13 59 46 / 0.025); }
 .student-profile-identity { display: flex; align-items: center; gap: 16px; }
-.student-profile-photo { display: grid; position: relative; flex-shrink: 0; width: 76px; height: 76px; place-items: center; border: 1px solid #dce8d1; border-radius: 22px; background: #eaf3de; }
-.student-profile-photo img { width: 100%; height: 100%; border-radius: 21px; object-fit: cover; }
+.student-profile-photo { display: grid; position: relative; flex: none; width: 76px; height: 76px; padding: 0; box-sizing: border-box; place-items: center; border: 1px solid #dce8d1; border-radius: 22px; background: #eaf3de; }
+.student-profile-photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; border-radius: inherit; object-fit: cover; object-position: center; }
 .student-profile-initials { font-size: 23px; font-weight: 700; color: #0d3b2e; }
 .student-profile-camera { position: absolute; right: -5px; bottom: -5px; display: grid; width: 27px; height: 27px; place-items: center; border: 3px solid white; border-radius: 50%; background: #a3e635; color: #151715; }
 .student-profile-info { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--wn-line); }
