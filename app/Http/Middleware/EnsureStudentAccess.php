@@ -22,7 +22,9 @@ class EnsureStudentAccess
         }
 
         $response = $next($request);
-        $response->headers->set('Cache-Control', 'no-store, private');
+        if (! $request->routeIs('student.photo')) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
 
         return $response;
     }

@@ -168,6 +168,7 @@ import { useWorkoutExpiry, expiredWorkoutMessage } from "../composables/useWorko
 const router = useRouter();
 const data = ref({ history: [] });
 const loading = ref(true);
+const hasLoaded = ref(false);
 const error = ref("");
 const actionError = ref("");
 const busy = ref(false);
@@ -178,11 +179,12 @@ const date = (value) =>
         value.length === 10 ? `${value}T12:00:00` : value,
     ).toLocaleDateString("pt-BR");
 async function load() {
-    loading.value = true;
+    loading.value = !hasLoaded.value;
     error.value = "";
     try {
         const previousAssignment = data.value.plan?.assignmentId;
         data.value = (await window.axios.get("/api/student/home")).data;
+        hasLoaded.value = true;
         if (previousAssignment !== data.value.plan?.assignmentId || !data.value.plan) {
             activeDay.value = data.value.activeSession?.day_index ?? data.value.nextDayIndex ?? 0;
         }

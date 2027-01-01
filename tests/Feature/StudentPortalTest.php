@@ -117,38 +117,75 @@ class StudentPortalTest extends TestCase
         $this->postJson('/api/student/photo', ['aluno_id' => $other->id, 'photo' => \Illuminate\Http\UploadedFile::fake()->image('avatar.jpg')])
             ->assertOk()->assertJsonStructure(['photoUrl']);
         $first = $student->fresh()->foto_path;
+        $thumbnail = app(\App\Services\StudentPhotoService::class)->thumbnailPath($first);
         \Illuminate\Support\Facades\Storage::disk('local')->assertExists($first);
         $this->assertNull($other->fresh()->foto_path);
         $this->getJson('/api/student/profile')->assertJsonPath('profile.photoUrl', '/api/student/photo?v='.sha1($first));
-        $this->get('/api/student/photo?aluno_id='.$other->id)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $photo = $this->get('/api/student/photo?aluno_id='.$other->id)->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, private');
+        $tag = $photo->headers->get('ETag');
+        $this->withHeader('If-None-Match', $tag)->get('/api/student/photo')->assertStatus(304);
+        $this->flushHeaders();
         $this->postJson('/api/student/photo', ['photo' => \Illuminate\Http\UploadedFile::fake()->image('second.png')])->assertOk();
         \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($first);
+        \Illuminate\Support\Facades\Storage::disk('local')->assertMissing($thumbnail);
+        $replaced = $this->withHeader('If-None-Match', $tag)->get('/api/student/photo')->assertOk();
+        $this->assertNotSame($tag, $replaced->headers->get('ETag'));
+        $this->flushHeaders();
         \Illuminate\Support\Facades\Storage::disk('local')->assertExists($student->fresh()->foto_path);
         $this->loginStudent($other);
         $this->getJson('/api/student/photo?aluno_id='.$student->id)->assertNotFound();
     }
 
-    public function test_profile_uses_latest_recorded_physical_measures_without_mixing_students(): void
+    public function test_profile_does_not_query_or_expose_unused_physical_assessments(): void
     {
-        [, $organization, $student] = $this->setupStudent();
-        $student->update(['peso' => 70, 'altura' => 175]);
-        [, $otherOrganization, $other] = $this->setupStudent('other-measures');
+        [, , $student] = $this->setupStudent();
         $this->loginStudent($student);
-        $this->getJson('/api/student/profile')->assertOk()->assertJsonPath('profile.measurements.weight.value', 70)
-            ->assertJsonPath('profile.measurements.height.value', 175)->assertJsonPath('profile.measurements.body_fat.value', null);
-        \App\Models\StudentPhysicalAssessment::create(['organizacao_id' => $organization->id, 'aluno_id' => $student->id,
-            'assessed_on' => today()->subDays(2), 'weight' => 72, 'body_fat' => 18.5]);
-        \App\Models\StudentPhysicalAssessment::create(['organizacao_id' => $organization->id, 'aluno_id' => $student->id,
-            'assessed_on' => today()->subDay(), 'weight' => 71]);
-        \App\Models\StudentPhysicalAssessment::create(['organizacao_id' => $otherOrganization->id, 'aluno_id' => $other->id,
-            'assessed_on' => today(), 'weight' => 90, 'body_fat' => 25]);
-        $this->getJson('/api/student/profile?aluno_id='.$other->id)->assertOk()
-            ->assertJsonPath('profile.measurements.weight.value', 71)
-            ->assertJsonPath('profile.measurements.weight.date', today()->subDay()->toDateString())
-            ->assertJsonPath('profile.measurements.height.value', 175)
-            ->assertJsonPath('profile.measurements.height.date', null)
-            ->assertJsonPath('profile.measurements.body_fat.value', 18.5)
-            ->assertJsonPath('profile.measurements.body_fat.date', today()->subDays(2)->toDateString());
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        \Illuminate\Support\Facades\DB::flushQueryLog();
+        $this->getJson('/api/student/profile')->assertOk()->assertJsonMissingPath('profile.measurements');
+        $queries = \Illuminate\Support\Facades\DB::getQueryLog();
+        \Illuminate\Support\Facades\DB::disableQueryLog();
+        $this->assertFalse(collect($queries)->contains(fn ($query) => str_contains($query['query'], 'student_physical_assessments')));
+    }
+
+    public function test_home_summary_preserves_next_workout_and_calendar_without_full_history(): void
+    {
+        [$owner, $organization, $student] = $this->setupStudent();
+        $plan = app(WorkoutPublishingService::class)->publish($student, $this->workout($owner, $organization), $owner->id);
+        $this->loginStudent($student);
+        $this->getJson('/api/student/home?view=summary')->assertOk()
+            ->assertJsonPath('nextWorkout.name', 'Treino A')->assertJsonPath('nextWorkout.exercises.0.sets', 3)
+            ->assertJsonPath('plan.assignmentId', $plan->id)->assertJsonCount(7, 'weekDays')
+            ->assertJsonMissingPath('plan.days')->assertJsonCount(0, 'history');
+        $this->getJson('/api/student/home')->assertOk()->assertJsonPath('plan.days.0.exercises.0.instructions', 'Controle a descida.');
+        $sessionId = $this->postJson('/api/student/sessions', ['dayIndex' => 0])->json('session.id');
+        $this->getJson('/api/student/home?view=summary')->assertOk()->assertJsonPath('activeSession.id', $sessionId)
+            ->assertJsonPath('activeSession.snapshot.name', 'Treino A')->assertJsonMissingPath('activeSession.snapshot.exercises.0.instructions');
+        $plan->update(['status' => 'encerrado']);
+        $this->getJson('/api/student/home?view=summary')->assertOk()->assertJsonPath('plan', null)
+            ->assertJsonPath('nextWorkout', null)->assertJsonPath('activeSession', null);
+    }
+
+    public function test_profile_photo_is_a_private_thumbnail_and_cannot_bypass_revoked_credentials(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        [, , $student] = $this->setupStudent();
+        $file = \Illuminate\Http\UploadedFile::fake()->image('wide.jpg', 2400, 1200);
+        $path = $file->store('student-photos/'.$student->organizacao_id, 'local');
+        $student->update(['foto_path' => $path]);
+        $this->loginStudent($student);
+        $response = $this->get('/api/student/photo')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $thumbnail = $response->baseResponse->getFile()->getPathname();
+        $dimensions = getimagesize($thumbnail);
+        $this->assertSame(256, $dimensions[0]);
+        $this->assertSame(256, $dimensions[1]);
+        $this->assertLessThan(\Illuminate\Support\Facades\Storage::disk('local')->size($path), filesize($thumbnail));
+        $this->assertSame(2400, getimagesize(\Illuminate\Support\Facades\Storage::disk('local')->path($path))[0]);
+        $tag = $response->headers->get('ETag');
+        StudentAccount::where('aluno_id', $student->id)->increment('credential_version');
+        Auth::guard('student')->forgetUser();
+        $this->withHeader('If-None-Match', $tag)->getJson('/api/student/photo')->assertUnauthorized();
     }
 
     public function test_suggested_workout_advances_through_current_plan_and_prioritizes_an_open_session(): void

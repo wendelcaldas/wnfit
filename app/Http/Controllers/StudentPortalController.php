@@ -4,10 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Aluno;
 use App\Models\StudentWorkoutPlan;
-use App\Models\StudentPhysicalAssessment;
 use App\Models\StudentWorkoutSession;
 use App\Services\WorkoutNotificationService;
 use App\Services\WorkoutPublishingService;
+use App\Services\StudentPhotoService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,16 +20,6 @@ class StudentPortalController extends Controller
     {
         $account = Auth::guard('student')->user();
         $student = $account->aluno()->firstOrFail();
-        $assessments = StudentPhysicalAssessment::where('aluno_id', $student->id)->where('organizacao_id', $student->organizacao_id)
-            ->where('assessed_on', '<=', today())->orderByDesc('assessed_on')->orderByDesc('id')
-            ->get(['weight', 'height', 'body_fat', 'assessed_on']);
-        $measurements = collect(['weight' => $student->peso, 'height' => $student->altura, 'body_fat' => null])
-            ->map(function ($fallback, $key) use ($assessments) {
-                $assessment = $assessments->first(fn ($item) => $item->$key !== null);
-                $value = $assessment?->$key ?? $fallback;
-                return ['value' => $value === null ? null : (float) $value, 'date' => $assessment?->assessed_on->toDateString()];
-            });
-
         return response()->json(['profile' => [
             'name' => $student->nome,
             'username' => $account->username,
@@ -40,12 +30,11 @@ class StudentPortalController extends Controller
             'trainer' => $student->treinador,
             'goal' => $student->objetivo,
             'modality' => Aluno::MODALIDADES[$student->modalidade] ?? null,
-            'measurements' => $measurements,
             'photoUrl' => $student->foto_path ? '/api/student/photo?v='.sha1($student->foto_path) : null,
         ], 'achievementProgress' => $this->achievementProgress($student->id)]);
     }
 
-    public function home(WorkoutPublishingService $service)
+    public function home(Request $request, WorkoutPublishingService $service)
     {
         $studentId = Auth::guard('student')->user()->aluno_id;
         $latest = $service->latest($studentId);
@@ -53,7 +42,8 @@ class StudentPortalController extends Controller
         $plan = $planAccess['status'] === 'available' ? $latest : null;
         $activeSession = $plan ? StudentWorkoutSession::where('aluno_id', $studentId)
             ->where('student_workout_plan_id', $plan->id)->where('status', 'in_progress')->latest('id')->first() : null;
-        $sessions = StudentWorkoutSession::where('aluno_id', $studentId)->latest('id')->limit(30)->get();
+        $summary = $request->query('view') === 'summary';
+        $sessions = $summary ? collect() : StudentWorkoutSession::where('aluno_id', $studentId)->latest('id')->limit(30)->get();
         $weekStart = today()->startOfWeek(\Carbon\Carbon::MONDAY);
         $weekSessions = StudentWorkoutSession::where('aluno_id', $studentId)->where('status', 'completed')
             ->where('finished_at', '>=', $weekStart)->where('finished_at', '<', $weekStart->copy()->addWeek())->get(['id', 'finished_at', 'started_at', 'snapshot', 'progress']);
@@ -73,11 +63,25 @@ class StudentPortalController extends Controller
                 ])->values()];
         });
 
+        $nextDayIndex = $activeSession ? (int) $activeSession->day_index : ($plan ? $service->nextDayIndex($plan) : null);
+        $briefWorkout = static fn (array $day) => [
+            'name' => $day['name'] ?? '', 'focus' => $day['focus'] ?? null,
+            'exercises' => array_map(static fn ($exercise) => ['sets' => $exercise['sets'] ?? 0], $day['exercises'] ?? []),
+        ];
+        $planPayload = $plan ? $service->payload($plan) : null;
+        if ($summary && $planPayload) {
+            $planPayload = array_intersect_key($planPayload, array_flip(['name', 'sessionsPerWeek', 'assignmentId', 'expiresAt', 'accessStatus']));
+        }
+        $activePayload = $summary && $activeSession
+            ? ['id' => $activeSession->id, 'day_index' => $activeSession->day_index, 'snapshot' => $briefWorkout($activeSession->snapshot)]
+            : $activeSession;
+
         return response()->json([
-            'plan' => $plan ? $service->payload($plan) : null,
+            'plan' => $planPayload,
+            'nextWorkout' => $summary && $plan && $nextDayIndex !== null ? $briefWorkout($plan->snapshot['days'][$nextDayIndex]) : null,
             'planAccess' => $planAccess,
-            'activeSession' => $activeSession,
-            'nextDayIndex' => $activeSession ? (int) $activeSession->day_index : ($plan ? $service->nextDayIndex($plan) : null),
+            'activeSession' => $activePayload,
+            'nextDayIndex' => $nextDayIndex,
             'history' => $sessions->where('status', 'completed')->values(),
             'weekCompleted' => $weekSessions->count(),
             'weekDays' => $weekDays,
@@ -116,15 +120,16 @@ class StudentPortalController extends Controller
             Storage::disk('local')->delete($path);
             throw $exception;
         }
-        if ($previous && $previous !== $path) Storage::disk('local')->delete($previous);
+        if ($previous && $previous !== $path) {
+            Storage::disk('local')->delete($previous);
+            app(StudentPhotoService::class)->discardThumbnail($previous);
+        }
         return response()->json(['photoUrl' => '/api/student/photo?v='.sha1($path)])->header('Cache-Control', 'no-store');
     }
 
-    public function photo()
+    public function photo(Request $request, StudentPhotoService $photos)
     {
-        $student = Auth::guard('student')->user()->aluno()->firstOrFail();
-        abort_unless($student->foto_path && Storage::disk('local')->exists($student->foto_path), 404);
-        return Storage::disk('local')->response($student->foto_path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return $photos->response($request, Auth::guard('student')->user()->aluno()->firstOrFail());
     }
 
     public function start(Request $request, WorkoutPublishingService $service)
