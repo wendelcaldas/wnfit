@@ -78,10 +78,10 @@ const route = useRoute();
     gap: 5px;
     border: 1px solid rgb(220 227 214 / 0.85);
     border-radius: 22px;
-    background: rgb(255 255 255 / 0.94);
+    background: #fff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-shadow: 0 8px 32px rgb(13 59 46 / 0.12), 0 2px 6px rgb(13 59 46 / 0.04);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
 }
 .student-bottom-nav a {
     min-height: 48px;

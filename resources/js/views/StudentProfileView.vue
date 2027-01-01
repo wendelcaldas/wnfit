@@ -8,7 +8,7 @@
             <section class="student-profile-card" aria-label="Seu perfil">
                 <div class="student-profile-identity">
                     <button type="button" class="student-profile-photo" :disabled="uploading" :aria-label="profile.photoUrl ? 'Alterar foto de perfil' : 'Adicionar foto de perfil'" @click="photoInput?.click()">
-                        <img v-if="profile.photoUrl && !photoFailed" :src="profile.photoUrl" :alt="'Foto de ' + profile.name" @error="photoFailed = true" />
+                        <img v-if="profile.photoUrl && !photoFailed" :src="profile.photoUrl" decoding="async" width="76" height="76" :alt="'Foto de ' + profile.name" @error="photoFailed = true" />
                         <span v-else class="student-profile-initials">{{ initials }}</span>
                         <span class="student-profile-camera"><Camera :size="14" aria-hidden="true" /></span>
                     </button>

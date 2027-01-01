@@ -82,7 +82,7 @@ import { useWorkoutExpiry, expiredWorkoutMessage } from "../composables/useWorko
 const auth = useStudentAuthStore();
 const selectedDate = ref(null);
 const selectedDay = computed(() => data.value.weekDays?.find(day => day.date === selectedDate.value));
-const availableDay = computed(() => data.value.plan?.days?.[data.value.nextDayIndex ?? 0]);
+const availableDay = computed(() => data.value.nextWorkout);
 const currentWorkout = computed(() => data.value.activeSession?.snapshot ?? availableDay.value);
 const currentSets = computed(() => (currentWorkout.value?.exercises ?? []).reduce((total, item) => total + Number(item.sets || 0), 0));
 const selectedDateLabel = computed(() => selectedDate.value ? new Date(selectedDate.value + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }) : '');
@@ -94,12 +94,14 @@ const weeklyGoal = computed(
     () => Number(data.value.plan?.sessionsPerWeek) || 0,
 );
 const loading = ref(true);
+const hasLoaded = ref(false);
 const error = ref("");
 async function load() {
-    loading.value = true;
+    loading.value = !hasLoaded.value;
     error.value = "";
     try {
-        data.value = (await window.axios.get("/api/student/home")).data;
+        data.value = (await window.axios.get("/api/student/home", { params: { view: "summary" } })).data;
+        hasLoaded.value = true;
         if (!data.value.weekDays?.some(day => day.date === selectedDate.value)) selectToday();
     } catch {
         error.value = "Não conseguimos carregar seus treinos.";

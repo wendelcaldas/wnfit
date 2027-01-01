@@ -1,17 +1,17 @@
 import { createRouter, createWebHistory } from 'vue-router';
 
-import DashboardView from '../views/DashboardView.vue';
-import FinanceView from '../views/FinanceView.vue';
-import LoginView from '../views/LoginView.vue';
-import ComingSoonView from '../views/ComingSoonView.vue';
-import RegisterView from '../views/RegisterView.vue';
-import StudentDetailView from '../views/StudentDetailView.vue';
-import StudentFormView from '../views/StudentFormView.vue';
-import StudentsView from '../views/StudentsView.vue';
-import UsersSettingsView from '../views/UsersSettingsView.vue';
-import WorkoutsView from '../views/WorkoutsView.vue';
-import WorkoutBuilderView from '../views/WorkoutBuilderView.vue';
-import ScheduleView from '../views/ScheduleView.vue';
+const DashboardView = () => import('../views/DashboardView.vue');
+const FinanceView = () => import('../views/FinanceView.vue');
+const LoginView = () => import('../views/LoginView.vue');
+const ComingSoonView = () => import('../views/ComingSoonView.vue');
+const RegisterView = () => import('../views/RegisterView.vue');
+const StudentDetailView = () => import('../views/StudentDetailView.vue');
+const StudentFormView = () => import('../views/StudentFormView.vue');
+const StudentsView = () => import('../views/StudentsView.vue');
+const UsersSettingsView = () => import('../views/UsersSettingsView.vue');
+const WorkoutsView = () => import('../views/WorkoutsView.vue');
+const WorkoutBuilderView = () => import('../views/WorkoutBuilderView.vue');
+const ScheduleView = () => import('../views/ScheduleView.vue');
 import { useAuthStore } from '../stores/auth';
 import { useStudentAuthStore } from '../stores/studentAuth';
 
