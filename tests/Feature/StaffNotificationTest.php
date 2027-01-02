@@ -99,6 +99,36 @@ class StaffNotificationTest extends TestCase
         $this->assertDatabaseCount('staff_notifications', 2);
     }
 
+    public function test_bulk_read_and_clear_are_private_cover_all_pages_and_preserve_new_arrivals(): void
+    {
+        $f = $this->fixture();
+        $this->finish($f)->assertOk();
+        $ownerNotification = StaffNotification::where('user_id', $f['owner']->id)->firstOrFail();
+        $teacherNotification = StaffNotification::where('user_id', $f['teacher']->id)->firstOrFail();
+        for ($i = 0; $i < 24; $i++) {
+            $copy = $ownerNotification->replicate();
+             $copy->student_workout_session_id = null;
+            $copy->saveQuietly();
+        }
+        $this->actingAs($f['owner'], 'web')->patchJson('/api/notifications/read-all')->assertOk()
+            ->assertJsonPath('unreadCount', 0)->assertJsonCount(20, 'notifications');
+        $this->assertSame(0, StaffNotification::where('user_id', $f['owner']->id)->whereNull('read_at')->count());
+        $this->assertNull($teacherNotification->fresh()->read_at);
+        $through = StaffNotification::where('user_id', $f['owner']->id)->max('id');
+        $new = $ownerNotification->replicate();
+         $new->student_workout_session_id = null;
+        $new->read_at = null;
+        $new->saveQuietly();
+        $this->postJson('/api/notifications/clear')->assertUnprocessable();
+        $this->postJson('/api/notifications/clear', ['through' => $through])->assertOk()
+            ->assertJsonCount(1, 'notifications')->assertJsonPath('notifications.0.id', $new->id)->assertJsonPath('unreadCount', 1);
+        $this->assertNull($teacherNotification->fresh()->dismissed_at);
+        $this->assertNotNull($ownerNotification->fresh()->dismissed_at);
+        $this->patchJson('/api/notifications/'.$ownerNotification->id.'/read')->assertNotFound();
+        $this->assertDatabaseCount('staff_notifications', 27);
+        $this->getJson('/api/notifications')->assertJsonCount(1, 'notifications');
+    }
+
     public function test_notifications_are_private_and_read_state_is_independent_and_persistent(): void
     {
         $f = $this->fixture();

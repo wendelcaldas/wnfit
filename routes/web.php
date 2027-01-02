@@ -124,6 +124,8 @@ Route::prefix('api')->group(function () {
         Route::post('/events/{event}/registrations/{registration}/access', [EventParticipantController::class, 'access']);
         Route::patch('/events/{event}/registrations/{registration}', [EventController::class, 'attendance']);
         Route::get('/notifications', [StaffNotificationController::class, 'index']);
+        Route::patch('/notifications/read-all', [StaffNotificationController::class, 'readAll']);
+        Route::post('/notifications/clear', [StaffNotificationController::class, 'clear']);
         Route::patch('/notifications/{notification}/read', [StaffNotificationController::class, 'read'])->whereNumber('notification');
         Route::get('/dashboard', DashboardController::class);
         Route::get('/dashboard/calendar', [DashboardController::class, 'calendar'])->middleware(EnsureOrganizationModule::class.':schedule');
