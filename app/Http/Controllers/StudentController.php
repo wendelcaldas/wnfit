@@ -213,18 +213,17 @@ class StudentController extends Controller
         }
         if ($previous) {
             Storage::disk('local')->delete($previous);
+            app(\App\Services\StudentPhotoService::class)->discardThumbnail($previous);
         }
 
         return response()->json(['photoUrl' => '/api/students/'.$student->id.'/photo?v='.sha1($path)]);
     }
 
-    public function photo(Request $request, Aluno $student)
+    public function photo(Request $request, Aluno $student, \App\Services\StudentPhotoService $photos)
     {
         $organization = $request->user()->activeOrganization();
         abort_unless($student->organizacao_id === $organization->id, 404);
-        abort_unless($student->foto_path && Storage::disk('local')->exists($student->foto_path), 404);
-
-        return Storage::disk('local')->response($student->foto_path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return $photos->response($request, $student);
     }
 
     public function options(Request $request): JsonResponse
