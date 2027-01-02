@@ -89,6 +89,10 @@
             </p>
         </div>
         <template v-else>
+            <div v-if="notifications.length" class="notification-tools">
+                <button type="button" :disabled="marking || loading" @click="updateInbox(true)">{{ marking ? 'Atualizando…' : 'Limpar tudo' }}</button>
+            </div>
+            <p v-if="bulkError" class="notification-error" role="alert">{{ bulkError }} <button type="button" :disabled="marking" @click="updateInbox(false)">Tentar novamente</button></p>
             <div v-if="loadError" class="notification-error" role="alert">
                 Não foi possível atualizar as notificações.
                 <button type="button" :disabled="loading" @click="loadNotifications()">Tentar novamente</button>
@@ -165,9 +169,11 @@ const demo = ref({
     },
 });
 const items = ref([]);
+const demoCleared = ref(false);
+const bulkError = ref('');
 const count = ref(0);
 const unreadCount = computed(() => (isPreview.value ? (demo.value.readAt ? 0 : 1) : count.value));
-const notifications = computed(() => (isPreview.value ? [demo.value] : items.value));
+const notifications = computed(() => (isPreview.value ? (demoCleared.value ? [] : [demo.value]) : items.value));
 const selected = ref(null);
 const realtimeUnavailable = ref(false);
 const detailHeading = ref(null);
@@ -252,6 +258,43 @@ const loadNotifications = async (append = false) => {
         if (version === requestVersion) { loading.value = false; flushRefresh(); }
     }
 };
+const updateInbox = async (clear = false) => {
+    if (marking.value || destroyed) return;
+    bulkError.value = '';
+    if (isPreview.value) {
+        demo.value.readAt = new Date().toISOString();
+        if (clear) demoCleared.value = true;
+        return;
+    }
+    const through = Math.max(0, ...items.value.map(item => Number(item.id)));
+    if (clear && !through) return;
+    controller?.abort();
+    const version = ++requestVersion;
+    const currentScope = scope.value;
+    const previousCount = count.value;
+    loading.value = false;
+    marking.value = true;
+    if (!clear) count.value = 0;
+    try {
+        const { data } = clear
+            ? await window.axios.post('/api/notifications/clear', { through })
+            : await window.axios.patch('/api/notifications/read-all');
+        if (destroyed || version !== requestVersion || currentScope !== scope.value) return;
+        items.value = data.notifications || [];
+        count.value = Number(data.unreadCount) || 0;
+        nextCursor.value = data.nextCursor ?? null;
+        selected.value = null;
+        loaded.value = true;
+        loadError.value = false;
+    } catch {
+        if (!destroyed && version === requestVersion && currentScope === scope.value) {
+            count.value = previousCount;
+            bulkError.value = clear ? 'Não foi possível limpar as notificações.' : 'Não foi possível marcar as notificações como lidas.';
+        }
+    } finally {
+        if (version === requestVersion) { marking.value = false; flushRefresh(); }
+    }
+};
 const markRead = async (notification) => {
     if (notification.readAt || marking.value) return;
     readError.value = false;
@@ -300,7 +343,7 @@ const handleToggle = (event) => {
         panel.value.style.setProperty('--notification-top', bounds.bottom + 12 + 'px');
         const controls = trigger.value.parentElement.getBoundingClientRect();
         panel.value.style.setProperty('--notification-right', Math.max(16, window.innerWidth - controls.right) + 'px');
-        if (!selected.value) void loadNotifications();
+        void updateInbox(false);
     } else {
         selected.value = null;
         readError.value = false;
@@ -336,6 +379,7 @@ watch(
         selected.value = null;
         nextCursor.value = null;
         loadError.value = false;
+        bulkError.value = '';
         if (!isPreview.value && auth.user && auth.organization) {
             stopStream = subscribeStaffNotifications({
                 organizationId: auth.organization.id,
@@ -602,6 +646,9 @@ onBeforeUnmount(() => {
     border-top: 1px solid var(--wn-line);
     color: var(--wn-primary-strong);
 }
+.notification-tools { display: flex; justify-content: flex-end; padding: 4px 16px; border-bottom: 1px solid var(--wn-line); }
+.notification-tools button { min-height: 40px; color: var(--wn-primary-strong); font-size: 12px; font-weight: 600; }
+.notification-tools button:disabled { opacity: .5; }
 .notification-student-link {
     display: flex;
     margin-top: 8px;

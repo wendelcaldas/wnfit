@@ -14,7 +14,7 @@ class StaffNotificationController extends Controller
     {
         $organization = $request->user()->organizacoes()->where('organizacoes.ativa', true)->wherePivot('status', 'ativo')->firstOrFail();
 
-        return StaffNotification::where('organizacao_id', $organization->id)->where('user_id', $request->user()->id);
+        return StaffNotification::where('organizacao_id', $organization->id)->where('user_id', $request->user()->id)->whereNull('dismissed_at');
     }
 
     public function index(Request $request): JsonResponse
@@ -30,6 +30,38 @@ class StaffNotificationController extends Controller
             'notifications' => $items->map->payload()->values(), 'unreadCount' => $unreadCount,
             'nextCursor' => $hasMore ? $items->last()->id : null,
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function readAll(Request $request): JsonResponse
+    {
+        return $this->bulkUpdate($request, false);
+    }
+
+    public function clear(Request $request): JsonResponse
+    {
+        return $this->bulkUpdate($request, true);
+    }
+
+    private function bulkUpdate(Request $request, bool $clear): JsonResponse
+    {
+        $data = $request->validate(['through' => [$clear ? 'required' : 'nullable', 'integer', 'min:1']]);
+        $query = $this->inbox($request);
+        $last = (clone $query)->latest('id')->first();
+        if ($last) {
+            $through = min($data['through'] ?? $last->id, $last->id);
+            $updates = $clear ? ['dismissed_at' => now(), 'read_at' => now()] : ['read_at' => now()];
+            $changed = (clone $query)->where('id', '<=', $through)
+                ->when(! $clear, fn ($q) => $q->whereNull('read_at'))->update($updates);
+            if ($changed) {
+                try {
+                    event(new \App\Events\StaffNotificationChanged($clear ? 'cleared' : 'read', $last->organizacao_id, $last->user_id, []));
+                } catch (\Throwable $error) {
+                    report($error);
+                }
+            }
+        }
+
+        return $this->index($request);
     }
 
     public function read(Request $request, int $notification): JsonResponse
