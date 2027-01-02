@@ -125,6 +125,33 @@ class StudentProfileTest extends TestCase
         $this->postJson('/api/students/'.$student->id.'/photo', ['photo' => UploadedFile::fake()->createWithContent('foto.png', $image)])->assertNotFound();
     }
 
+    public function test_photo_uploaded_by_student_is_a_small_square_for_teacher_and_remains_private(): void
+    {
+        Storage::fake('local');
+        [$teacher, $organization] = $this->organizationWithUser();
+        [$otherTeacher] = $this->organizationWithUser('other-photo');
+        $student = Aluno::create(['organizacao_id' => $organization->id, 'nome' => 'Aluno com foto', 'status' => 'ativo']);
+        $account = \App\Models\StudentAccount::create(['aluno_id' => $student->id, 'username' => 'photo-test', 'password' => 'PhotoTest123!', 'must_change_password' => false, 'credential_version' => 1]);
+        $this->actingAs($account, 'student')->withSession(['student_credential_version' => 1])
+            ->postJson('/api/student/photo', ['photo' => UploadedFile::fake()->image('retangular.jpg', 1600, 900)])->assertOk();
+        $original = $student->fresh()->foto_path;
+        $this->actingAs($teacher, 'web');
+        $response = $this->get('/api/students/'.$student->id.'/photo')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $thumbnail = app(\App\Services\StudentPhotoService::class)->thumbnailPath($original);
+        $bytes = Storage::disk('local')->get($thumbnail);
+        $dimensions = getimagesizefromstring($bytes);
+        $this->assertSame(256, $dimensions[0]);
+        $this->assertSame(256, $dimensions[1]);
+        $this->assertLessThan(100 * 1024, strlen($bytes));
+        $etag = $response->headers->get('ETag');
+        $this->get('/api/students/'.$student->id.'/photo', ['If-None-Match' => $etag])->assertStatus(304);
+        $this->actingAs($otherTeacher)->get('/api/students/'.$student->id.'/photo', ['If-None-Match' => $etag])->assertNotFound();
+        $this->actingAs($teacher)->postJson('/api/students/'.$student->id.'/photo', ['photo' => UploadedFile::fake()->image('vertical.png', 900, 1600)])->assertOk();
+        Storage::disk('local')->assertMissing($thumbnail);
+        Storage::disk('local')->assertMissing($original);
+        $this->get('/api/students/'.$student->id.'/photo')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+    }
+
     private function organizationWithUser(string $slug = 'academia-teste'): array
     {
         $user = User::factory()->create();

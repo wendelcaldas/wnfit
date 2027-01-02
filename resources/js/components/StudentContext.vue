@@ -3,7 +3,7 @@
         <section class="panel-card student-identity">
             <div class="student-identity-heading">
                 <label class="student-avatar student-photo-control" :class="{ uploading: photoBusy }" :title="photoBusy ? 'Enviando foto' : student.photoUrl && !photoFailed ? 'Trocar foto do aluno' : 'Adicionar foto do aluno'">
-                    <img v-if="student.photoUrl && !photoFailed" :src="student.photoUrl" :alt="'Foto de ' + student.name" @error="photoFailed = true" />
+                    <img v-if="student.photoUrl && !photoFailed" :src="student.photoUrl" :alt="'Foto de ' + student.name" width="100" height="100" decoding="async" @error="photoFailed = true" />
                     <span v-else>{{ student.initials }}</span>
                     <span class="student-photo-hint" aria-hidden="true"><Pencil v-if="student.photoUrl && !photoFailed" /><Plus v-else /></span>
                     <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="photoBusy" aria-label="Adicionar ou trocar foto do aluno" @change="uploadPhoto" />
@@ -69,3 +69,7 @@ const weekday = date => new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR',
 const dateLabel = date => new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR');
 const trainedDays = computed(() => props.student.recentActivity?.filter(day => day.completedSessions > 0).length ?? 0);
 </script>
+<style scoped>
+.student-photo-control { position: relative; flex-shrink: 0; aspect-ratio: 1; overflow: hidden; }
+.student-photo-control>img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: 100%; object-fit: cover; object-position: center; border-radius: inherit; }
+</style>
