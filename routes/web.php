@@ -100,6 +100,7 @@ Route::prefix('api')->group(function () {
     });
 
     Route::middleware(['auth', 'staff'])->group(function () {
+        Route::post('/welcome-2027/seen', [AuthController::class, 'acknowledgeWelcome']);
         Route::get('/student-access/suggest', [StudentAccessController::class, 'suggest'])->middleware(EnsureOrganizationModule::class.':students');
         Route::get('/students/{student}/access', [StudentAccessController::class, 'show'])->middleware(EnsureOrganizationModule::class.':students');
         Route::post('/students/{student}/access', [StudentAccessController::class, 'issue'])->middleware(EnsureOrganizationModule::class.':students');

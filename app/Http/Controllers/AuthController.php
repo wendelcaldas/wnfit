@@ -185,6 +185,14 @@ class AuthController extends Controller
         ]);
     }
 
+    public function acknowledgeWelcome(Request $request)
+    {
+        User::whereKey($request->user()->id)->whereNull('welcome_2027_seen_at')
+            ->update(['welcome_2027_seen_at' => now()]);
+
+        return response()->noContent();
+    }
+
     private function sessionPayload(User $user): array
     {
         $organization = $user->activeOrganization();
@@ -196,6 +204,7 @@ class AuthController extends Controller
                 'name' => $user->name,
                 'email' => $user->email,
                 'isWnfitInternal' => (bool) $user->is_wnfit_internal,
+                'showWelcome2027' => now()->year === 2027 && $user->welcome_2027_seen_at === null && $organization !== null,
             ],
             'organization' => $organization ? [
                 'id' => $organization->id,

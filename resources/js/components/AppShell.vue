@@ -31,6 +31,7 @@
                         <div class="flex shrink-0 items-start gap-3"><div v-if="$slots['page-actions']" class="hidden items-center gap-3 md:flex"><slot name="page-actions" /></div><a href="/ajuda" class="header-support-link" aria-label="Central de suporte" title="Central de suporte"><CircleHelp :size="21" aria-hidden="true" /></a><NotificationBell /><HeaderAccount /></div></div><div v-if="$slots['page-actions']" class="mt-3 border-t border-[var(--wn-line)] pt-3 md:hidden"><slot name="page-actions" /></div></div></header>
 
             <main class="dashboard-content px-4 py-5 sm:px-6 xl:px-8"><div class="dashboard-container"><slot /></div></main>
+            <StaffWelcome2027 />
             <nav class="mobile-tabbar lg:hidden"><RouterLink v-for="item in mobileNavigation" :key="item.label" :to="item.to" class="mobile-tabbar-item" :class="isActive(item) ? 'mobile-tabbar-item-active' : ''"><component :is="item.icon" class="h-5 w-5" /><span>{{ item.label }}</span></RouterLink></nav>
         </div>
     </div>
@@ -42,6 +43,7 @@ import { CircleHelp } from 'lucide-vue-next';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import AppLogo from './AppLogo.vue';
+import StaffWelcome2027 from './StaffWelcome2027.vue';
 import NotificationBell from './NotificationBell.vue';
 import HeaderAccount from './HeaderAccount.vue';
 import { appNavigation as navigationItems } from '../data/appNavigation';
