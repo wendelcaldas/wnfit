@@ -62,6 +62,7 @@ Route::prefix('api')->group(function () {
             Route::post('/events/{event}/checkin', [StudentEventController::class, 'checkin']);
             Route::post('/events/{event}/register', [PublicEventController::class, 'studentRegister']);
             Route::get('/home', [StudentPortalController::class, 'home']);
+            Route::post('/welcome-2027/seen', [StudentPortalAuthController::class, 'acknowledgeWelcome']);
             Route::get('/profile', [StudentPortalController::class, 'profile']);
             Route::get('/app-feedback', [\App\Http\Controllers\StudentAppFeedbackController::class, 'availability']);
             Route::post('/app-feedback', [\App\Http\Controllers\StudentAppFeedbackController::class, 'store'])->middleware('throttle:student-app-feedback');
