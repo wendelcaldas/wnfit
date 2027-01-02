@@ -20,7 +20,25 @@
                     Tentar novamente
                 </button>
             </p>
+            <section v-else-if="session.status === 'completed' && !showCompletedDetails" class="session-completion" aria-labelledby="completion-title">
+                <span class="completion-icon" aria-hidden="true"><Check :size="30" /></span>
+                <p class="completion-kicker">TREINO REGISTRADO</p>
+                <h2 id="completion-title" ref="completionHeading" tabindex="-1">{{ done === total ? 'Treino feito. Mais um passo seu!' : 'Cada passo conta.' }}</h2>
+                <p class="completion-message">{{ done === total ? 'Você reservou um tempo para cuidar de você. Valorize essa conquista.' : 'Seu esforço ficou registrado. Continue construindo sua evolução, no seu ritmo.' }}</p>
+                <div class="completion-workout"><strong>{{ session.snapshot.name }}</strong><span>{{ session.snapshot.focus || session.snapshot.planName }}</span></div>
+                <dl class="completion-stats">
+                    <div><dt>Séries feitas</dt><dd>{{ done }}<small> / {{ total }}</small></dd></div>
+                    <div><dt>Exercícios completos</dt><dd>{{ completedExercises }}<small> / {{ rows.length }}</small></dd></div>
+                    <div v-if="elapsedMinutes !== null"><dt>Tempo decorrido</dt><dd>{{ elapsedMinutes < 1 ? '< 1' : elapsedMinutes }}<small> min</small></dd></div>
+                </dl>
+                <p v-if="done < total" class="completion-note">Você registrou parte da ficha. As séries que ficaram pendentes não foram marcadas como feitas.</p>
+                <p class="completion-saved"><Check :size="15" aria-hidden="true" />Seu treino está salvo. Seu professor pode acompanhar.</p>
+                <RouterLink to="/aluno/inicio" class="completion-primary">Voltar para o início<ArrowRight :size="18" aria-hidden="true" /></RouterLink>
+                <WorkoutShareButton :name="session.snapshot.name" :done="done" :total="total" :exercises="completedExercises" :total-exercises="rows.length" :minutes="elapsedMinutes" :finished-at="session.finished_at" />
+                <button type="button" class="completion-secondary" @click="showCompletedDetails = true">Ver detalhes do treino</button>
+            </section>
             <template v-else>
+                <button v-if="session.status === 'completed'" type="button" class="completion-secondary" @click="showCompletedDetails = false">Voltar ao resumo</button>
                 <div class="mt-6">
                     <span class="student-overline">{{
                         editable ? "SEU MOMENTO" : "TREINO CONCLUÍDO"
@@ -71,6 +89,21 @@
                             }"
                         ></div>
                     </div>
+                <div
+                    v-if="editable && remaining > 0"
+                    class="student-rest"
+                    role="status"
+                >
+                    <Timer :size="17" aria-hidden="true" />
+                    <span class="student-rest-label">Descanso</span>
+                    <strong class="student-rest-time">{{ restTime }}</strong>
+                    <button
+                        class="ml-auto text-sm font-semibold"
+                        @click="stopTimer"
+                    >
+                        Pular
+                    </button>
+                </div>
                 </div>
                 <p v-if="error" class="student-error mt-4" role="alert">
                     {{ error }}
@@ -84,25 +117,6 @@
                         Tentar salvar
                     </button>
                 </p>
-                <div
-                    v-if="editable && remaining > 0"
-                    class="student-rest"
-                    role="status"
-                >
-                    <Timer :size="22" />
-                    <div>
-                        <span class="student-overline">DESCANSO</span>
-                        <strong class="student-rest-time">{{
-                            restTime
-                        }}</strong>
-                    </div>
-                    <button
-                        class="ml-auto text-sm font-semibold"
-                        @click="stopTimer"
-                    >
-                        Pular
-                    </button>
-                </div>
                 <div class="session-exercise-list">
                     <article
                         v-for="(exercise, ei) in session.snapshot.exercises"
@@ -149,10 +163,11 @@
                                 @input="numericInput($event, row, 'repetitions')"
                             /><button
                                 class="student-set-check"
-                                :disabled="!editable || finishing"
+                                :disabled="!editable || finishing || (!row.done && !canCompleteSet(row, ei, si))"
+                                :title="!row.done && !canCompleteSet(row, ei, si) ? 'Preencha a carga e as repetições desta série ou da primeira' : undefined"
                                 :aria-pressed="row.done"
                                 :aria-label="`${row.done ? 'Desmarcar' : 'Concluir'} série ${si + 1} de ${exercise.name}`"
-                                @click="toggle(row, exercise)"
+                                @click="toggle(row, exercise, ei, si)"
                             >
                                 <Check :size="20" />
                             </button>
@@ -172,21 +187,6 @@
                     >
                         Encerrar sem concluir
                     </button>
-                </div>
-                <div v-else class="student-card mt-6 text-center">
-                    <span class="student-icon mx-auto"
-                        ><Check :size="26"
-                    /></span>
-                    <h2 class="mt-4 text-xl font-bold">Mais um passo dado.</h2>
-                    <p class="mt-2 text-sm text-[var(--wn-muted)]">
-                        {{ done }} séries realizadas. Seu professor pode
-                        acompanhar esta sessão.
-                    </p>
-                    <RouterLink
-                        to="/aluno/inicio"
-                        class="btn-primary mt-5 justify-center"
-                        >Voltar para o início</RouterLink
-                    >
                 </div>
                 <div
                     v-if="confirmFinish || confirmAbandon"
@@ -244,21 +244,29 @@
     </StudentShell>
 </template>
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import {
     onBeforeRouteLeave,
     RouterLink,
     useRoute,
     useRouter,
 } from "vue-router";
-import { ArrowLeft, Check, Timer } from "lucide-vue-next";
+import { ArrowLeft, ArrowRight, Check, Timer } from "lucide-vue-next";
 import StudentShell from "../components/StudentShell.vue";
 import SessionExerciseHeader from "../components/SessionExerciseHeader.vue";
+import WorkoutShareButton from "../components/WorkoutShareButton.vue";
 import WorkoutAvailabilityNotice from "../components/WorkoutAvailabilityNotice.vue";
 import { useWorkoutExpiry, expiredWorkoutMessage } from "../composables/useWorkoutExpiry";
 const route = useRoute();
 const router = useRouter();
 const session = ref(null);
+const showCompletedDetails = ref(false);
+const completionHeading = ref(null);
+const completedExercises = computed(() => rows.value.filter(list => list.length > 0 && list.every(row => row.done)).length);
+const elapsedMinutes = computed(() => {
+    const start = Date.parse(session.value?.started_at), end = Date.parse(session.value?.finished_at);
+    return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.floor((end - start) / 60000)) : null;
+});
 const rows = ref([]);
 function numericInput(event, row, field) {
     let value = event.target.value;
@@ -380,7 +388,24 @@ function changed() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, 600);
 }
-function toggle(row, exercise) {
+function setValues(row, exerciseIndex, setIndex) {
+    const first = setIndex > 0 ? rows.value[exerciseIndex]?.[0] : null;
+    const empty = value => value == null || String(value).trim() === '';
+    return {
+        load: empty(row.load) && first ? first.load : row.load,
+        repetitions: empty(row.repetitions) && first ? first.repetitions : row.repetitions,
+    };
+}
+function canCompleteSet(row, exerciseIndex, setIndex) {
+    const values = setValues(row, exerciseIndex, setIndex);
+    const load = String(values.load ?? '').trim().replace(',', '.');
+    const reps = String(values.repetitions ?? '').trim();
+    return load !== '' && Number.isFinite(Number(load)) && Number(load) >= 0
+        && reps !== '' && Number.isInteger(Number(reps)) && Number(reps) > 0 && Number(reps) <= 1000;
+}
+function toggle(row, exercise, exerciseIndex, setIndex) {
+    if (!editable.value || finishing.value || (!row.done && !canCompleteSet(row, exerciseIndex, setIndex))) return;
+    if (!row.done) Object.assign(row, setValues(row, exerciseIndex, setIndex));
     row.done = !row.done;
     if (row.done && exercise.restSeconds > 0) {
         restDeadline = Date.now() + exercise.restSeconds * 1000;
@@ -461,6 +486,12 @@ async function finish(abandon) {
         stopTimer();
         closeDialog();
         if (abandon) router.replace("/aluno/treinos");
+        else {
+            showCompletedDetails.value = false;
+            await nextTick();
+            window.scrollTo({ top: 0, behavior: 'instant' });
+            completionHeading.value?.focus({ preventScroll: true });
+        }
     } catch (e) {
         if (e.response?.data?.code === "workout_unavailable") {
             blockWorkout(e.response.data.planAccess);
@@ -506,6 +537,27 @@ onUnmounted(() => {
 });
 </script>
 <style scoped>
+.session-completion { margin-top: 24px; text-align: center; }
+.completion-icon { display: grid; place-items: center; width: 68px; height: 68px; margin: 0 auto 20px; border: 7px solid #eef6e0; border-radius: 50%; background: #a3e635; color: #244422; }
+.completion-kicker { font-size: 10px; font-weight: 700; letter-spacing: 1.3px; color: #4c712b; }
+.session-completion h2 { margin: 10px auto 0; max-width: 340px; font-size: 28px; font-weight: 750; line-height: 1.15; letter-spacing: -.6px; }
+.completion-message { max-width: 340px; margin: 14px auto 0; font-size: 13px; line-height: 1.7; color: var(--wn-muted); }
+.completion-workout { display: grid; gap: 5px; margin-top: 24px; }
+.completion-workout strong { font-size: 16px; }
+.completion-workout span { font-size: 12px; color: var(--wn-muted); }
+.completion-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(85px,1fr)); gap: 8px; margin-top: 18px; padding: 18px 10px; border: 1px solid var(--wn-line); border-radius: 18px; background: #fff; }
+.completion-stats dt { font-size: 10px; line-height: 1.5; color: var(--wn-muted); }
+.completion-stats dd { margin-top: 8px; font-size: 26px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.completion-stats small { font-size: 12px; font-weight: 500; color: var(--wn-muted); }
+.completion-note { margin-top: 14px; font-size: 12px; line-height: 1.6; color: var(--wn-muted); }
+.completion-saved { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 20px; font-size: 11px; line-height: 1.6; color: #4c712b; }
+.completion-saved svg { flex-shrink: 0; }
+.completion-primary { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; margin-top: 22px; border-radius: 13px; background: #a3e635; color: #162610; font-size: 14px; font-weight: 700; }
+.completion-secondary { display: block; min-height: 44px; margin: 8px auto 0; padding: 8px; font-size: 12px; font-weight: 600; color: var(--wn-muted); }
+.student-rest { position: static; display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 4px 10px; border-radius: 12px; }
+.student-rest-label { font-size: 12px; font-weight: 600; }
+.student-rest-time { display: inline; font-size: 18px; line-height: 1; letter-spacing: 0; }
+.student-rest>button { min-height: 44px; padding: 4px 10px; border: 0; font-size: 12px; }
 .session-exercise-list { display: grid; gap: 12px; margin-top: 20px; }
 .session-exercise-card { padding: 14px!important; border-radius: 16px; }
 .session-exercise-card .student-set-heading,.session-exercise-card .student-set-row { display: grid; grid-template-columns: 24px minmax(0,1fr) minmax(0,1fr) 44px; gap: 7px; }
@@ -513,4 +565,5 @@ onUnmounted(() => {
 .session-exercise-card .student-set-row { padding: 2px 0; margin-top: 2px; min-height: 48px; }
 .session-exercise-card .student-set-row .form-control { min-height: 44px; height: 44px; padding: 6px; font-size: 16px; border-radius: 8px; }
 .session-exercise-card .student-set-check { width: 44px; height: 44px; }
+.session-exercise-card .student-set-check:disabled { opacity: .35; cursor: not-allowed; }
 </style>
