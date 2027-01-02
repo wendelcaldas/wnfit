@@ -35,6 +35,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\RateLimiter::for('student-app-feedback', fn (\Illuminate\Http\Request $request) =>
+            \Illuminate\Cache\RateLimiting\Limit::perMinute(5)->by('student-feedback:'.($request->user('student')?->id ?? $request->ip())));
         StaffNotification::observe(StaffNotificationObserver::class);
     }
 }

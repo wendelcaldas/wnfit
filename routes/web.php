@@ -63,6 +63,8 @@ Route::prefix('api')->group(function () {
             Route::post('/events/{event}/register', [PublicEventController::class, 'studentRegister']);
             Route::get('/home', [StudentPortalController::class, 'home']);
             Route::get('/profile', [StudentPortalController::class, 'profile']);
+            Route::get('/app-feedback', [\App\Http\Controllers\StudentAppFeedbackController::class, 'availability']);
+            Route::post('/app-feedback', [\App\Http\Controllers\StudentAppFeedbackController::class, 'store'])->middleware('throttle:student-app-feedback');
             Route::get('/photo', [StudentPortalController::class, 'photo'])->name('student.photo');
             Route::post('/photo', [StudentPortalController::class, 'uploadPhoto'])->middleware('throttle:10,1');
             Route::post('/sessions', [StudentPortalController::class, 'start']);
@@ -85,6 +87,11 @@ Route::prefix('api')->group(function () {
     Route::post('/register/check-email', [AuthController::class, 'checkRegistrationEmail'])->middleware('throttle:20,1,register-email');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1');
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth');
+
+    Route::middleware('auth')->prefix('internal/student-feedback')->group(function () {
+        Route::get('/', [\App\Http\Controllers\StudentAppFeedbackController::class, 'index']);
+        Route::patch('/{feedback}/review', [\App\Http\Controllers\StudentAppFeedbackController::class, 'review'])->whereNumber('feedback');
+    });
 
     Route::middleware('auth')->prefix('internal/modules')->group(function () {
         Route::get('/', [InternalModuleController::class, 'index']);

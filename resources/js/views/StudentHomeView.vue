@@ -68,14 +68,23 @@
                     <WorkoutAvailabilityNotice v-else :access="data.planAccess" />
                 </div>
             </section>
+            <section v-if="data.progressHighlight" class="student-progress-highlight" aria-labelledby="student-progress-title">
+                <span class="student-progress-icon"><component :is="progressIcon" :size="23" :stroke-width="1.6" aria-hidden="true" /></span>
+                <div>
+                    <h2 id="student-progress-title" class="student-progress-label">Sua evolução</h2>
+                    <p class="student-progress-message">{{ data.progressHighlight.message }}</p>
+                </div>
+            </section>
+            <StudentFeedbackCard v-if="data.progressHighlight && data.progressHighlight.kind !== 'first_workout'" />
         </template>
     </StudentShell>
 </template>
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { ArrowRight } from "lucide-vue-next";
+import { ArrowRight, Play, Sparkles, Check, TrendingUp, CalendarDays } from "lucide-vue-next";
 import StudentShell from "../components/StudentShell.vue";
+import StudentFeedbackCard from "../components/StudentFeedbackCard.vue";
 import { useStudentAuthStore } from "../stores/studentAuth";
 import WorkoutAvailabilityNotice from "../components/WorkoutAvailabilityNotice.vue";
 import { useWorkoutExpiry, expiredWorkoutMessage } from "../composables/useWorkoutExpiry";
@@ -90,6 +99,7 @@ function openDay(day) { selectedDate.value = day.date; }
 function selectToday() { selectedDate.value = data.value.weekDays?.find(day => day.isToday)?.date; }
 const firstName = computed(() => auth.student?.name.split(" ")[0]);
 const data = ref({ history: [] });
+const progressIcon = computed(() => ({ first_workout: Play, first_completed: Sparkles, weekly_goal: Check, monthly: TrendingUp, new_month: CalendarDays }[data.value.progressHighlight?.kind] || TrendingUp));
 const weeklyGoal = computed(
     () => Number(data.value.plan?.sessionsPerWeek) || 0,
 );
@@ -151,4 +161,8 @@ onMounted(load);
 .student-workout-secondary { background: white; border-color: white; color: #151715; }
 .student-workout-secondary:hover { background: #f0f2ed; border-color: #f0f2ed; }
 .student-workout-primary svg, .student-workout-secondary svg { flex-shrink: 0; }
+.student-progress-highlight { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding: 14px 16px; border: 1px solid var(--wn-line); border-radius: 16px; background: white; }
+.student-progress-icon { display: grid; flex-shrink: 0; width: 32px; height: 36px; place-items: center; color: #0d3b2e; }
+.student-progress-label { color: var(--wn-muted); font-size: 11px; font-weight: 500; }
+.student-progress-message { margin-top: 2px; color: var(--wn-ink); font-size: 14px; font-weight: 600; line-height: 1.5; }
 </style>
