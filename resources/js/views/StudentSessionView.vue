@@ -1,5 +1,6 @@
 <template>
     <StudentShell>
+        <template #header><h1 class="font-display text-lg font-bold tracking-tight">Meu treino</h1></template>
         <div class="student-session">
             <RouterLink
                 to="/aluno/treinos"
@@ -24,9 +25,9 @@
                     <span class="student-overline">{{
                         editable ? "SEU MOMENTO" : "TREINO CONCLUÍDO"
                     }}</span>
-                    <h1 class="mt-2 font-display text-3xl font-bold">
+                    <h2 class="mt-2 font-display text-2xl font-bold">
                         {{ session.snapshot.name }}
-                    </h1>
+                    </h2>
                     <p class="mt-2 text-sm text-[var(--wn-muted)]">
                         {{
                             session.snapshot.focus || session.snapshot.planName
@@ -102,29 +103,15 @@
                         Pular
                     </button>
                 </div>
-                <div class="mt-5 space-y-5">
+                <div class="session-exercise-list">
                     <article
                         v-for="(exercise, ei) in session.snapshot.exercises"
                         :key="ei"
-                        class="student-card"
+                        class="student-card session-exercise-card"
                     >
-                        <div class="flex items-start gap-3">
-                            <span class="student-exercise-number">{{
-                                ei + 1
-                            }}</span>
-                            <div>
-                                <h2 class="font-bold">{{ exercise.name }}</h2>
-                                <p class="mt-1 text-xs text-[var(--wn-muted)]">
-                                    {{ exercise.sets }} ×
-                                    {{ exercise.repetitions }} ·
-                                    {{ exercise.load || "Carga a definir" }} ·
-                                    Descanso {{ exercise.restSeconds }}s
-                                </p>
-                            </div>
-                        </div>
-                        <WorkoutExerciseInfo :exercise="exercise" />
+                        <SessionExerciseHeader :exercise="exercise" :number="ei + 1" />
                         <div class="student-set-heading">
-                            <span>Série</span><span>Carga</span
+                            <span>Série</span><span>Carga (kg)</span
                             ><span>Reps</span
                             ><span class="sr-only">Concluir</span>
                         </div>
@@ -138,24 +125,28 @@
                                 si + 1
                             }}</span
                             ><input
-                                v-model="row.load"
+                                :value="row.load"
                                 :disabled="!editable || finishing"
                                 :aria-label="`Carga de ${exercise.name}, série ${si + 1}`"
                                 class="form-control"
-                                placeholder="Ex.: 20 kg"
-                                maxlength="50"
-                                @input="changed"
+                                type="text"
+                                inputmode="decimal"
+                                autocomplete="off"
+                                placeholder="0"
+                                maxlength="9"
+                                @input="numericInput($event, row, 'load')"
                             /><input
-                                v-model="row.repetitions"
+                                :value="row.repetitions"
                                 :disabled="!editable || finishing"
                                 :aria-label="`Repetições de ${exercise.name}, série ${si + 1}`"
                                 class="form-control"
-                                type="number"
-                                min="0"
-                                max="1000"
+                                type="text"
+                                pattern="[0-9]*"
+                                maxlength="4"
+                                autocomplete="off"
                                 inputmode="numeric"
                                 :placeholder="exercise.repetitions"
-                                @input="changed"
+                                @input="numericInput($event, row, 'repetitions')"
                             /><button
                                 class="student-set-check"
                                 :disabled="!editable || finishing"
@@ -262,13 +253,28 @@ import {
 } from "vue-router";
 import { ArrowLeft, Check, Timer } from "lucide-vue-next";
 import StudentShell from "../components/StudentShell.vue";
-import WorkoutExerciseInfo from "../components/WorkoutExerciseInfo.vue";
+import SessionExerciseHeader from "../components/SessionExerciseHeader.vue";
 import WorkoutAvailabilityNotice from "../components/WorkoutAvailabilityNotice.vue";
 import { useWorkoutExpiry, expiredWorkoutMessage } from "../composables/useWorkoutExpiry";
 const route = useRoute();
 const router = useRouter();
 const session = ref(null);
 const rows = ref([]);
+function numericInput(event, row, field) {
+    let value = event.target.value;
+    if (field === 'load') {
+        value = value.replace(/[^0-9.,]/g, '').replace('.', ',');
+        const [whole, ...fraction] = value.split(',');
+        value = whole.slice(0, 6) + (fraction.length ? ',' + fraction.join('').slice(0, 2) : '');
+        if (value.startsWith(',')) value = '0' + value;
+    } else {
+        value = value.replace(/\D/g, '');
+        if (value) value = String(Math.min(1000, Number(value)));
+    }
+    event.target.value = value;
+    row[field] = value;
+    changed();
+}
 const restTime = computed(
     () =>
         `${String(Math.floor(remaining.value / 60)).padStart(2, "0")}:${String(remaining.value % 60).padStart(2, "0")}`,
@@ -499,3 +505,12 @@ onUnmounted(() => {
     window.removeEventListener("beforeunload", beforeUnload);
 });
 </script>
+<style scoped>
+.session-exercise-list { display: grid; gap: 12px; margin-top: 20px; }
+.session-exercise-card { padding: 14px!important; border-radius: 16px; }
+.session-exercise-card .student-set-heading,.session-exercise-card .student-set-row { display: grid; grid-template-columns: 24px minmax(0,1fr) minmax(0,1fr) 44px; gap: 7px; }
+.session-exercise-card .student-set-heading { margin-top: 10px; padding: 6px 0; border-top: 1px solid var(--wn-line); font-size: 10px; }
+.session-exercise-card .student-set-row { padding: 2px 0; margin-top: 2px; min-height: 48px; }
+.session-exercise-card .student-set-row .form-control { min-height: 44px; height: 44px; padding: 6px; font-size: 16px; border-radius: 8px; }
+.session-exercise-card .student-set-check { width: 44px; height: 44px; }
+</style>
