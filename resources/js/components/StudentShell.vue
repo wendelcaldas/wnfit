@@ -9,6 +9,7 @@
             <div class="student-header-actions"><StudentNotificationBell /><slot name="header-actions" /></div>
         </header>
         <main class="student-content"><slot /></main>
+        <StudentWelcome2027 v-if="!hideNav && ['/aluno/inicio', '/aluno/perfil', '/aluno/treinos'].includes(route.path)" />
         <nav
             v-if="!hideNav"
             class="student-bottom-nav"
@@ -45,6 +46,7 @@
 <script setup>
 import AppLogo from "./AppLogo.vue";
 import StudentNotificationBell from "./StudentNotificationBell.vue";
+import StudentWelcome2027 from "./StudentWelcome2027.vue";
 import { RouterLink, useRoute } from "vue-router";
 import { House, Dumbbell, UserRound } from "lucide-vue-next";
 defineProps({ hideNav: Boolean });

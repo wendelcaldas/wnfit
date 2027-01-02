@@ -73,11 +73,20 @@ class StudentPortalAuthController extends Controller
         return response()->json(['csrf' => csrf_token(), 'student' => null]);
     }
 
+    public function acknowledgeWelcome(Request $request)
+    {
+        StudentAccount::whereKey($request->user('student')->id)->whereNull('welcome_2027_seen_at')
+            ->update(['welcome_2027_seen_at' => now()]);
+
+        return response()->noContent();
+    }
+
     private function payload(?StudentAccount $account): array
     {
         return ['csrf' => csrf_token(), 'student' => $account ? [
             'id' => $account->aluno_id, 'name' => $account->aluno->nome, 'username' => $account->username,
             'canAccessEvents' => true,
+            'showWelcome2027' => now()->year === 2027 && $account->welcome_2027_seen_at === null && ! $account->must_change_password,
             'canAccessSchedule' => $account->aluno->organizacao->hasModule('schedule'),
             'mustChangePassword' => $account->must_change_password, 'organization' => $account->aluno->organizacao->nome_fantasia,
         ] : null];
