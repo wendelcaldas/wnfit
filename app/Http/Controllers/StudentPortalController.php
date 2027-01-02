@@ -85,6 +85,8 @@ class StudentPortalController extends Controller
             'history' => $sessions->where('status', 'completed')->values(),
             'weekCompleted' => $weekSessions->count(),
             'weekDays' => $weekDays,
+            'progressHighlight' => $summary ? app(\App\Services\StudentProgressService::class)->highlight(
+                $studentId, $weekSessions->count(), (int) ($plan?->snapshot['sessionsPerWeek'] ?? 0)) : null,
         ]);
     }
 

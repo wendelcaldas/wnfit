@@ -119,6 +119,7 @@ export const router = createRouter({
             component: () => import('../views/InternalModulesView.vue'),
             meta: { requiresAuth: true, internal: true },
         },
+        { path: '/interno/feedbacks', component: () => import('../views/InternalStudentFeedbackView.vue'), meta: { requiresAuth: true, internal: true } },
         { path: '/configuracoes/mensagens', redirect: { name: 'mensagens' } },
         {
             path: '/login',
