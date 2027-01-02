@@ -16,8 +16,8 @@
                 </fieldset>
                 <div v-if="expanded" class="mt-4">
                     <label for="student-feedback-comment" class="text-xs font-semibold">O que você gostaria de contar para a gente? <span class="font-normal text-[var(--wn-muted)]">(opcional)</span></label>
-                    <textarea id="student-feedback-comment" ref="commentInput" v-model="comment" rows="3" maxlength="1000" :disabled="busy" class="student-feedback-textarea" placeholder="Uma sugestão, uma dificuldade ou algo que funcionou bem…"></textarea>
-                    <div class="mt-2 flex items-start justify-between gap-3 text-[10px] leading-4 text-[var(--wn-muted)]"><p>A equipe WNFit recebe sua opinião vinculada à sua conta.</p><span class="shrink-0" aria-live="polite">{{ comment.length }} / 1.000</span></div>
+                    <textarea id="student-feedback-comment" ref="commentInput" v-model="comment" rows="3" maxlength="400" :disabled="busy" class="student-feedback-textarea" placeholder="Uma sugestão, uma dificuldade ou algo que funcionou bem…"></textarea>
+                    <div class="mt-2 flex items-start justify-between gap-3 text-[10px] leading-4 text-[var(--wn-muted)]"><p>A equipe WNFit recebe sua opinião vinculada à sua conta.</p><span class="shrink-0" aria-live="polite">{{ comment.length }} / 400</span></div>
                     <p v-if="error" role="alert" class="mt-2 text-xs text-rose-700">{{ error }}</p>
                     <button type="submit" class="student-feedback-submit" :disabled="busy || (!sentiment && !comment.trim())">{{ busy ? 'Enviando…' : 'Enviar opinião' }}</button>
                 </div>
@@ -45,7 +45,7 @@ onMounted(async () => {
 });
 async function suggest() { expanded.value = true; await nextTick(); commentInput.value?.focus(); }
 function dismiss() {
-    try { localStorage.setItem(dismissalKey(), String(Date.now() + 7 * 86400000)); } catch {}
+    try { localStorage.setItem(dismissalKey(), String(new Date().setHours(24, 0, 0, 0))); } catch {}
     visible.value = false;
 }
 async function send() {

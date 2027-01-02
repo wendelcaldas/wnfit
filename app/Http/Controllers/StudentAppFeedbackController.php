@@ -15,7 +15,7 @@ class StudentAppFeedbackController extends Controller
     {
         $last = StudentAppFeedback::where('aluno_id', $request->user('student')->aluno_id)->latest('created_at')->first(['created_at']);
 
-        return response()->json(['showPrompt' => ! $last || $last->created_at->lte(now()->subDays(30))]);
+        return response()->json(['showPrompt' => ! $last || $last->created_at->lte(now()->subDays(7))]);
     }
 
     public function store(Request $request)
@@ -25,7 +25,7 @@ class StudentAppFeedbackController extends Controller
         }
         $data = $request->validate([
             'sentiment' => ['nullable', Rule::in(['positive', 'neutral', 'negative'])],
-            'comment' => ['nullable', 'string', 'max:1000'],
+            'comment' => ['nullable', 'string', 'max:400'],
         ]);
         if (empty($data['sentiment']) && ($data['comment'] ?? '') === '') {
             throw ValidationException::withMessages(['comment' => 'Escolha uma resposta ou escreva sua sugestão.']);
@@ -33,8 +33,8 @@ class StudentAppFeedbackController extends Controller
         DB::transaction(function () use ($request, $data) {
             $student = Aluno::whereKey($request->user('student')->aluno_id)->lockForUpdate()->firstOrFail();
             $last = StudentAppFeedback::where('aluno_id', $student->id)->latest('created_at')->first(['created_at']);
-            if ($last && $last->created_at->gt(now()->subDays(30))) {
-                throw ValidationException::withMessages(['comment' => 'Sua opinião anterior já foi recebida. Você poderá enviar outra a partir de '.$last->created_at->copy()->addDays(30)->format('d/m/Y').'.']);
+            if ($last && $last->created_at->gt(now()->subDays(7))) {
+                throw ValidationException::withMessages(['comment' => 'Sua opinião anterior já foi recebida. Você poderá enviar outra a partir de '.$last->created_at->copy()->addDays(7)->format('d/m/Y').'.']);
             }
             StudentAppFeedback::create([
                 'aluno_id' => $student->id, 'organizacao_id' => $student->organizacao_id,

@@ -4,16 +4,16 @@
 
 Branch: `codex/destaque-evolucao-aluno`, baseada na versão de performance já publicada (`c5da112`).
 
-Mudanças ainda não publicadas:
+Pacote aprovado para publicação:
 
 - Cartão contextual "Sua evolução" no início: primeiro treino, primeira conclusão, total do mês ou frequência semanal da ficha atingida.
 - Sequência semanal e lista extra de histórico foram retiradas da prévia.
 - Convite de feedback abaixo da evolução, após o primeiro treino concluído.
-- Três respostas rápidas e sugestão opcional de até 1.000 caracteres.
-- Resposta salva no servidor; novo convite e novo envio somente após 30 dias. "Agora não" adia por sete dias no navegador.
+- Três respostas rápidas e sugestão opcional de até 400 caracteres.
+- Resposta salva no servidor; novo convite e novo envio somente após 7 dias. "Agora não" adia até o dia seguinte no navegador.
 - Consulta em `/interno/feedbacks`, somente para contas explicitamente internas da WNFit, com filtros e marcação de conferência.
 
-Validação: 248 testes de backend, quatro testes de frontend e build Vite aprovados. A migração `2027_01_01_000001_create_student_app_feedback_table` foi aplicada somente no SQLite local. Nenhuma publicação dessas mudanças foi autorizada ou executada.
+Validação: 248 testes de backend, quatro testes de frontend e build Vite aprovados. A migração `2027_01_01_000001_create_student_app_feedback_table` foi aplicada somente no SQLite local. Publicação autorizada pelo usuário; acompanhar a conclusão do deploy no Railway.
 
 ## Ambiente local
 

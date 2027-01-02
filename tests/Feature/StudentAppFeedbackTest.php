@@ -45,12 +45,12 @@ class StudentAppFeedbackTest extends TestCase
         $this->postJson('/api/student/app-feedback', ['comment' => '   '])->assertUnprocessable();
         $this->postJson('/api/student/app-feedback', ['sentiment' => 'invalid'])->assertUnprocessable();
         $this->postJson('/api/student/app-feedback', ['comment' => ['invalid']])->assertUnprocessable();
-        $this->postJson('/api/student/app-feedback', ['comment' => str_repeat('x', 1001)])->assertUnprocessable();
+        $this->postJson('/api/student/app-feedback', ['comment' => str_repeat('x', 401)])->assertUnprocessable();
         $this->postJson('/api/student/app-feedback', ['comment' => '0'])->assertCreated();
         $this->assertDatabaseHas('student_app_feedback', ['sentiment' => null, 'comment' => '0']);
     }
 
-    public function test_prompt_waits_thirty_days_after_feedback_and_does_not_use_another_students_response(): void
+    public function test_prompt_waits_seven_days_after_feedback_and_does_not_use_another_students_response(): void
     {
         $this->travelTo(Carbon::parse('2027-01-01 12:00:00'));
         $account = $this->account();
@@ -60,13 +60,13 @@ class StudentAppFeedbackTest extends TestCase
         $this->getJson('/api/student/app-feedback')->assertOk()->assertJsonPath('showPrompt', true);
         $this->postJson('/api/student/app-feedback', ['sentiment' => 'neutral'])->assertCreated();
         $this->getJson('/api/student/app-feedback')->assertJsonPath('showPrompt', false);
-        $this->travelTo(Carbon::parse('2027-01-30 12:00:00'));
+        $this->travelTo(Carbon::parse('2027-01-08 11:59:59'));
         $this->getJson('/api/student/app-feedback')->assertJsonPath('showPrompt', false);
-        $this->travelTo(Carbon::parse('2027-01-31 12:00:00'));
+        $this->travelTo(Carbon::parse('2027-01-08 12:00:00'));
         $this->getJson('/api/student/app-feedback')->assertJsonPath('showPrompt', true);
     }
 
-    public function test_repeated_submission_is_rejected_until_thirty_days_without_blocking_other_students(): void
+    public function test_repeated_submission_is_rejected_until_seven_days_without_blocking_other_students(): void
     {
         $this->travelTo(Carbon::parse('2027-01-01 12:00:00'));
         $account = $this->account();
@@ -78,7 +78,7 @@ class StudentAppFeedbackTest extends TestCase
         $this->signIn($other);
         $this->postJson('/api/student/app-feedback', ['comment' => 'Uma ideia'])->assertCreated();
         $this->signIn($account);
-        $this->travelTo(Carbon::parse('2027-01-31 12:00:00'));
+        $this->travelTo(Carbon::parse('2027-01-08 12:00:00'));
         $this->postJson('/api/student/app-feedback', ['sentiment' => 'neutral'])->assertCreated();
         $this->assertDatabaseCount('student_app_feedback', 3);
     }
